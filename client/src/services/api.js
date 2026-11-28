@@ -20,7 +20,9 @@ function buildRequestError(message, status = 0, details = null, retryable = fals
 }
 
 function isRetryableStatus(status) {
-    return status === 0 || status === 408 || [429, 500, 502, 503, 504].includes(status);
+    // Reintentar solo errores de red/timeout, rate limit o errores del servidor.
+    // Un 404 u otro error 4xx del cliente no se corrige reintentando.
+    return status === 0 || status === 408 || status === 429 || status >= 500;
 }
 
 function normalizeErrorMessage(error) {

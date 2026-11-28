@@ -1,20 +1,13 @@
-import { Link, useNavigate } from "react-router-dom";
-import useAuth from "../hooks/useAuth";
+import { Link } from "react-router-dom";
 import ApiState from "../components/ApiState";
 import ProductCard from "../components/ProductCard";
 import useApiResource from "../hooks/useApiResource";
 import productosService from "../services/productosService";
 
 export default function HomePage() {
-    const navegar = useNavigate();
-    const { isAdmin, usuario } = useAuth();
     const { data: productosData, status, error, retry } = useApiResource(() => productosService.getProductos(), []);
     const productos = Array.isArray(productosData) ? productosData : [];
     const destacados = productos.slice(0, 4);
-
-    const verProducto = productoId => {
-        navegar(`/productos/${productoId}`);
-    };
 
     return (
         <main>
@@ -62,7 +55,6 @@ export default function HomePage() {
                             <ProductCard
                                 key={producto._id || producto.id}
                                 producto={producto}
-                                seleccionarProducto={verProducto}
                             />
                         ))}
                     </div>
