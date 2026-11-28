@@ -4,7 +4,7 @@ import ApiState from "../ApiState";
 import ProductCard from "../ProductCard";
 import "./ProductList.css";
 
-function ProductList({ seleccionarProducto }) {
+function ProductList() {
     const { data: productosData, status, error, retry } = useApiResource(() => productosService.getProductos(), []);
     const productos = Array.isArray(productosData) ? productosData : [];
 
@@ -46,7 +46,7 @@ function ProductList({ seleccionarProducto }) {
     return (
         <section className="product-list">
             {productos.map(producto => (
-                <ProductCard key={producto._id} producto={producto} seleccionarProducto={seleccionarProducto} />
+                <ProductCard key={producto._id} producto={producto} />
             ))}
         </section>
     );

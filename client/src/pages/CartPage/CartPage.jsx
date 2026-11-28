@@ -1,41 +1,100 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import useAuth from "../../hooks/useAuth";
+import { useCart } from "../../context/CartContext";
+import { apiFetch } from "../../services/api";
 import "./CartPage.css";
 
-export default function CartPage({ carrito, setCarrito, vaciarCarrito }) {
-    // Agrupar productos iguales por _id y sumar cantidad
-    const productosAgrupados = carrito.reduce((acc, prod) => {
-        const existente = acc.find(item => item._id === prod._id);
-        if (existente) {
-            existente.cantidad += 1;
-        } else {
-            acc.push({ ...prod, cantidad: 1 });
+export default function CartPage() {
+    const navigate = useNavigate();
+    const location = useLocation();
+    const { isAuthenticated } = useAuth();
+
+    const {
+        carrito,
+        productosAgrupados,
+        total,
+        cantidadTotal,
+        quitarUnidad,
+        agregarAlCarrito,
+        eliminarProducto,
+        vaciarCarrito,
+    } = useCart();
+
+    const [enviando, setEnviando] = useState(false);
+    const [error, setError] = useState("");
+    const [pedidoExitoso, setPedidoExitoso] = useState(null);
+
+    const handleFinalizarCompra = async () => {
+        // si no hay sesion, redirigir a /login conservando el destino
+        if (!isAuthenticated) {
+            navigate("/login", { state: { from: location } });
+            return;
         }
-        return acc;
-    }, []);
 
-    // Calculamos el total a pagar
-    const total = carrito.reduce((acc, prod) => acc + Number(prod.precio), 0);
-    const cantidadTotal = carrito.length;
+        if (enviando) return;
 
-    // Eliminar UNA unidad de un producto
-    const quitarUnidad = (productoId) => {
-        const index = carrito.findIndex(p => p._id === productoId);
-        if (index !== -1) {
-            const nuevoCarrito = [...carrito];
-            nuevoCarrito.splice(index, 1);
-            setCarrito(nuevoCarrito);
+        setEnviando(true);
+        setError("");
+
+        try {
+            // armar el body con { items: [{ productoId, cantidad }] } (sin precios)
+            const items = productosAgrupados.map((p) => ({
+                productoId: p._id,
+                cantidad: p.cantidad,
+            }));
+
+            const data = await apiFetch("/pedidos", {
+                method: "POST",
+                body: JSON.stringify({ items }),
+            });
+
+            // si sale bien, vaciar el carrito y mostrar confirmacion
+            vaciarCarrito();
+            setPedidoExitoso(data.pedido || data);
+        } catch (err) {
+            setError(
+                err.userMessage || err.message || "Error al procesar el pedido."
+            );
+        } finally {
+            setEnviando(false);
         }
     };
 
-    // Agregar una unidad más del producto
-    const agregarUnidad = (producto) => {
-        setCarrito(prev => [...prev, producto]);
-    };
-
-    // Eliminar TODAS las unidades de un producto
-    const eliminarProducto = (productoId) => {
-        setCarrito(prev => prev.filter(p => p._id !== productoId));
-    };
+    // pantalla de confirmacion tras pedido exitoso
+    if (pedidoExitoso) {
+        return (
+            <main className="cart-page">
+                <div className="cart-confirmacion">
+                    <div className="cart-confirmacion__icon">
+                        <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                            <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                        </svg>
+                    </div>
+                    <h2 className="cart-confirmacion__title">
+                        ¡Pedido realizado con éxito!
+                    </h2>
+                    <p className="cart-confirmacion__text">
+                        Tu pedido fue registrado correctamente.
+                    </p>
+                    {pedidoExitoso.total != null && (
+                        <p className="cart-confirmacion__total">
+                            Total: ${Number(pedidoExitoso.total).toLocaleString("es-AR")}
+                        </p>
+                    )}
+                    <div className="cart-confirmacion__actions">
+                        <Link to="/mis-pedidos" className="cart-confirmacion__btn cart-confirmacion__btn--primary">
+                            Ver mis pedidos
+                        </Link>
+                        <Link to="/productos" className="cart-confirmacion__btn cart-confirmacion__btn--secondary">
+                            Seguir comprando
+                        </Link>
+                    </div>
+                </div>
+            </main>
+        );
+    }
 
     if (carrito.length === 0) {
         return (
@@ -97,7 +156,7 @@ export default function CartPage({ carrito, setCarrito, vaciarCarrito }) {
                                         <span className="cart-item__qty-value">{producto.cantidad}</span>
                                         <button
                                             className="cart-item__qty-btn"
-                                            onClick={() => agregarUnidad(producto)}
+                                            onClick={() => agregarAlCarrito(producto)}
                                             aria-label="Agregar una unidad"
                                         >
                                             +
@@ -127,37 +186,47 @@ export default function CartPage({ carrito, setCarrito, vaciarCarrito }) {
 
                 {/* Resumen del pedido */}
                 <aside className="cart-summary">
-                <h2 className="cart-summary__title">Resumen del pedido</h2>
+                    <h2 className="cart-summary__title">Resumen del pedido</h2>
 
-                <div className="cart-summary__details">
-                    <div className="cart-summary__row">
-                        {/* Lógica para singular/plural */}
-                        <span>Subtotal ({cantidadTotal === 1 ? "1 producto" : `${cantidadTotal} productos`})</span>
-                        <span>${total.toLocaleString("es-AR")}</span>
+                    <div className="cart-summary__details">
+                        <div className="cart-summary__row">
+                            {/* Logica para singular/plural */}
+                            <span>Subtotal ({cantidadTotal === 1 ? "1 producto" : `${cantidadTotal} productos`})</span>
+                            <span>${total.toLocaleString("es-AR")}</span>
+                        </div>
+                        <div className="cart-summary__row">
+                            <span>Envío</span>
+                            <span className="cart-summary__free">Gratis</span>
+                        </div>
                     </div>
-                    <div className="cart-summary__row">
-                        <span>Envío</span>
-                        <span className="cart-summary__free">Gratis</span>
+
+                    <div className="cart-summary__total">
+                        <span>Total</span>
+                        <span className="cart-summary__total-price">${total.toLocaleString("es-AR")}</span>
                     </div>
-                </div>
 
-                <div className="cart-summary__total">
-                    <span>Total</span>
-                    <span className="cart-summary__total-price">${total.toLocaleString("es-AR")}</span>
-                </div>
+                    {error && (
+                        <div className="cart-summary__error" role="alert">
+                            {error}
+                        </div>
+                    )}
 
-                <button className="cart-summary__checkout" onClick={() => alert("Compra finalizada")}>
-                    Finalizar compra
-                </button>
+                    <button
+                        className="cart-summary__checkout"
+                        onClick={handleFinalizarCompra}
+                        disabled={enviando}
+                    >
+                        {enviando ? "Procesando..." : "Finalizar compra"}
+                    </button>
 
-                <button className="cart-summary__clear" onClick={vaciarCarrito}>
-                    Vaciar carrito
-                </button>
+                    <button className="cart-summary__clear" onClick={vaciarCarrito}>
+                        Vaciar carrito
+                    </button>
 
-                <Link to="/productos" className="cart-summary__continue">
-                    ← Seguir comprando
-                </Link>
-            </aside>
+                    <Link to="/productos" className="cart-summary__continue">
+                        ← Seguir comprando
+                    </Link>
+                </aside>
             </div>
         </main>
     );
